@@ -1,0 +1,41 @@
+from sklearn.metrics.pairwise import cosine_similarity
+import numpy as np
+import pandas as pd
+
+def get_mmr_recommendations(product_id, top_n, lambda_, cleaned_df, product_embeddings):
+    if product_id not in cleaned_df['ProdID'].values:
+        return pd.DataFrame()
+
+    target_index = cleaned_df[cleaned_df['ProdID'] == product_id].index[0]
+
+    candidates = cleaned_df.drop(index=target_index).copy()
+    candidates = candidates.reset_index(drop=False)
+    candidate_embeddings = product_embeddings[candidates['index'].values]
+
+    target_embedding = product_embeddings[target_index].reshape(1, -1)
+
+    selected_positions = []
+    candidate_positions = list(range(len(candidates)))
+
+    for _ in range(top_n):
+        mmr_scores = []
+
+        for pos in candidate_positions:
+            candidate_vector = candidate_embeddings[pos].reshape(1, -1)
+            relevance = cosine_similarity(target_embedding, candidate_vector)[0][0]
+
+            diversity = 0
+            if selected_positions:
+                selected_vectors = candidate_embeddings[selected_positions]
+                diversity = np.mean(cosine_similarity(candidate_vector, selected_vectors))
+
+            mmr_score = lambda_ * relevance - (1 - lambda_) * diversity
+            mmr_scores.append((pos, mmr_score))
+
+        best_pos = max(mmr_scores, key=lambda x: x[1])[0]
+        selected_positions.append(best_pos)
+        candidate_positions.remove(best_pos)
+
+    selected_df = candidates.loc[selected_positions][['ProdID', 'ProdName', 'Category']]
+    selected_df.index = candidates.loc[selected_positions]['index']  # Align index with full_df
+    return selected_df

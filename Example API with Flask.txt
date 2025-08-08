@@ -1,0 +1,25 @@
+from flask import Flask, request, jsonify
+import pandas as pd
+import numpy as np
+
+app = Flask(__name__)
+
+# Load assets
+cleaned_df = pd.read_csv("cleaned_products.csv")
+product_embeddings = np.load("product_embeddings.npy")
+
+@app.route("/recommend", methods=["GET"])
+def recommend():
+    product_id = int(request.args.get("product_id"))
+    lambda_ = float(request.args.get("lambda", 0.7))
+    top_n = int(request.args.get("top_n", 5))
+
+    recommendations = get_mmr_recommendations(product_id, top_n, lambda_, cleaned_df, product_embeddings)
+    
+    if recommendations.empty:
+        return jsonify({"error": "Product not found"}), 404
+
+    return recommendations.reset_index(drop=True).to_json(orient="records")
+
+if __name__ == "__main__":
+    app.run(debug=True)
